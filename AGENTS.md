@@ -1,13 +1,91 @@
 <laravel-boost-guidelines>
+=== .ai/project-overview rules ===
+
+# Project Overview
+
+Read this first. It replaces a full codebase scan: it says what the application is, which parts are optional, and where each kind of code lives.
+
+## What this is
+
+An administration starter kit: Laravel + Inertia + Vue 3 + TypeScript + Tailwind + shadcn-vue, with Fortify authentication, Spatie roles and permissions, and Wayfinder typed routes. Projects are created by cloning this repository and building on top of it, so most work is adding resources and features next to the built-in ones, not rewriting them.
+
+- The UI, route titles, flash messages and validation messages are French-first (`lang/fr`, `lang/fr.json`). Code, comments and identifiers are English.
+- SQLite, the database queue and the log mailer are the local defaults.
+- Tests are PHPUnit feature tests in `tests/Feature`.
+
+## Project-specific context
+
+This section is empty in the starter kit itself. In a project created from it, describe the product here (purpose, audience, chosen preset, domain vocabulary) so agents do not have to infer it.
+
+## Built-in modules
+
+Optional modules are switched by preset and environment flags in `config/starter.php`, read as `config('starter.features.<key>')`:
+
+| Key | What it covers |
+| --- | --- |
+| `pages` | Page CRUD with rich text, templates, field sets, revisions, trash, CSV import |
+| `public_site` | Public home and `content/{slug}` pages, SEO, sitemap, public navigation and appearance, analytics. Requires `pages` |
+| `media` | Media library, folders, attachments, streaming and thumbnails |
+| `activity` | Audit log of model changes (`config/activity.php`) |
+| `notifications` | In-app inbox and per-user email preferences (`config/notifications.php`) |
+
+Presets: `website` (everything), `portal` (no public site), `business` (no pages, no public site). Always present: authentication (password, passkeys, two-factor), users, roles, settings, dashboard.
+
+A disabled module keeps its routes registered so Wayfinder imports still build. `EnsureFeatureEnabled` middleware blocks the routes, and `HandleInertiaRequests` hides the navigation. When adding a route or navigation entry to an optional module, guard it the same way, and check the flag before relying on a module from other code.
+
+## Commands specific to this kit
+
+- `php artisan starter:setup --preset=<name> --name="..."`: choose modules and identity for a new project. Writes `.env` only; supports `--dry-run`, `--list`, `--enable`, `--disable`.
+- `php artisan starter:resource <Model> --label="..."`: scaffold a full CRUD resource from `resources/stubs/resource` and register it in `config/resources.php`. Prefer this over hand-writing a new resource, then adapt the generated fields.
+- `php artisan permissions:sync`: sync policy-declared permissions to the database. Run after adding or changing a policy.
+- `php artisan make:admin`: interactive creation of a verified administrator.
+- `php artisan starter:doctor`: read-only readiness checks.
+- `composer ci:check`: full quality gate (frontend check, `vue-tsc`, Pint, PHPStan, PHPUnit). Frontend lint and format run through Vite+ (`npm run check`, `npx vp fmt <paths>`), not ESLint or Prettier.
+
+## How a feature is structured
+
+The Page resource is the reference implementation; copy its shape.
+
+- **Controller** (`app/Http/Controllers`): thin. Injects actions, sets the title with Laravel Head, returns `Inertia::render()` or a redirect with an `Inertia::flash('toast', ...)` message.
+- **Form Request** (`app/Http/Requests`): validation and authorization, plus helpers that return the cleaned attributes or filters.
+- **Action** (`app/Actions/<Domain>`): one class per operation with a `handle()` method (`CreatePage`, `ListPages`, `DeletePage`). Business logic lives here, not in controllers or models.
+- **Policy** (`app/Policies`): declares its permissions in a `PERMISSIONS` constant; authorization is always decided on the server. See `PERMISSIONS.md`.
+- **Inertia page** (`resources/js/pages/<resource>`): `Index`, `Create`, `Edit`, `Show`, with a shared form component in `resources/js/components/<resource>` and types in `resources/js/types`.
+- **Tables**: server-side filtering, sorting and pagination through `useServerDataTable` and `resources/js/components/data-table`. See `REUSABLE_DATA_TABLE.md`.
+- **Routes**: named routes in `routes/web.php` and `routes/settings.php`; the frontend calls them through Wayfinder (`@/actions`, `@/routes`), never hardcoded URLs.
+- **Settings**: administrator-editable values (name, logos, favicons, navigation, SEO, analytics) are stored through `ApplicationSetting` and shared to every page by `HandleInertiaRequests`.
+
+## Where things live
+
+| Area | Location |
+| --- | --- |
+| Domain actions | `app/Actions` |
+| Console commands | `app/Console/Commands` |
+| Policies and permission metadata | `app/Policies` |
+| Shared Inertia props, feature flags, `auth.can` | `app/Http/Middleware/HandleInertiaRequests.php` |
+| Generated resources registry | `config/resources.php` |
+| Resource generator templates | `resources/stubs/resource` |
+| Inertia pages | `resources/js/pages` |
+| Shared admin UI (headers, forms, tables, confirmations) | `resources/js/components/application` |
+| shadcn-vue primitives | `resources/js/components/ui` |
+| Public site components and pages | `resources/js/components/frontend`, `resources/js/pages/content` |
+| Layouts | `resources/js/layouts` |
+| Generated Wayfinder code (do not edit) | `resources/js/actions`, `resources/js/routes`, `resources/js/wayfinder` |
+
+## Going deeper
+
+- `README.md`: setup, presets, resource generator, deployment.
+- `PERMISSIONS.md`: adding permissions and policies.
+- `REUSABLE_DATA_TABLE.md`: the table contract with a worked example.
+- `.ai/rules/index.md`: path-scoped rules that must be read before editing matching files.
+
 === foundation rules ===
 
 # Laravel Boost Guidelines
 
-The Laravel Boost guidelines are specifically curated by Laravel maintainers for this application. These guidelines should be followed closely to ensure the best experience when building Laravel applications.
-
 ## Foundational Context
 
-This application is a Laravel application running on PHP 8.4. You are an expert with the Laravel ecosystem. Always use the APIs that match the installed major version of each package — do not assume a version.
+This application is a Laravel application running on PHP 8.4. Always use the APIs that match the installed major version of each package — do not assume a version.
 
 Before relying on a package's API, confirm its installed version:
 - PHP packages: run `composer show --direct` to list direct dependencies with versions, or `composer show <vendor/package>` for a single package.
@@ -34,15 +112,11 @@ This project has domain-specific skills available in `**/skills/**`. You MUST ac
 
 ## Frontend Bundling
 
-- If the user doesn't see a frontend change reflected in the UI, it could mean they need to run `npm run build`, `npm run dev`, or `composer run dev`. Ask them.
+- If a frontend change doesn't show in the UI or you get a "Unable to locate file in Vite manifest" error, run `npm run build` or ask the user to run `npm run dev` or `composer run dev`.
 
 ## Documentation Files
 
 - You must only create documentation files if explicitly requested by the user.
-
-## Replies
-
-- Be concise in your explanations - focus on what's important rather than explaining obvious details.
 
 === boost rules ===
 
@@ -58,7 +132,7 @@ This project has domain-specific skills available in `**/skills/**`. You MUST ac
 
 ## Searching Documentation (IMPORTANT)
 
-- Always use `search-docs` before making code changes. Do not skip this step. It returns version-specific docs based on installed packages automatically.
+- Use `search-docs` before changes that depend on Laravel ecosystem APIs, behavior, configuration, or version-specific syntax. Skip it for copy-only edits and other changes where package documentation is irrelevant. Reuse sufficient results already in context instead of searching again.
 - Pass a `packages` array to scope results when you know which packages are relevant.
 - Use multiple broad, topic-based queries: `['rate limiting', 'routing rate limiting', 'routing']`. Expect the most relevant results first.
 - Do not add package names to queries because package info is already shared. Use `test resource table`, not `filament 4 test resource table`.
@@ -72,8 +146,7 @@ This project has domain-specific skills available in `**/skills/**`. You MUST ac
 
 ## Project Rules
 
-- This project contains committed, area-grouped rules in `.ai/rules` when that directory exists (settled decisions, non-obvious traps, standing constraints). Framework and package guidelines that only apply to specific paths (testing, frontend, components) also live there, under `.ai/rules/boost` — this is not just recorded decisions, it is load-bearing guidance you have not seen inline. Before you enter plan mode or create/edit any file, you MUST first: open @.ai/rules/index.md (it maps file globs to rule files), read every rule file whose globs cover the path(s) in scope, and run `grep -rin 'keyword' .ai/rules` to catch what a path match alone misses. Do not write code until you have read and are following every matching rule. If `.ai/rules` does not exist, continue without it.
-- Record durable rules with `record-rule` so the next agent or teammate inherits them instead of working them out again. Pass a `glob` (e.g. `app/Http/Controllers/**`), a short `title`, and a few-line `note`. Always use `record-rule`, never your native memory or notes tool — native memory is personal and session-scoped; only `.ai/rules` is shared with the team and persists in the repo.
+- This project contains committed, area-grouped rules in `.ai/rules` when that directory exists, including path-scoped framework guidelines under `.ai/rules/boost`. Before you enter plan mode or create/edit any file, you MUST first: open @.ai/rules/index.md (it maps file globs to rule files), read every rule file whose globs cover the path(s) in scope, and run `grep -rin 'keyword' .ai/rules` to catch what a path match alone misses. Do not write code until you have read and are following every matching rule. If `.ai/rules` does not exist, continue without it.
 
 ## Artisan
 
@@ -115,8 +188,11 @@ This project has domain-specific skills available in `**/skills/**`. You MUST ac
 
 # Test Enforcement
 
-- Every change must be programmatically tested. Write a new test or update an existing test, then run the affected tests to make sure they pass.
-- Run the minimum number of tests needed to ensure code quality and speed. Use `php artisan test --compact` with a specific filename or filter.
+- Add or update tests for behavior and logic changes when a test provides meaningful regression coverage.
+- Pure copy, styling, and layout-only changes do not require new or updated tests.
+- When test coverage applies, run the affected tests and ensure they pass.
+- Test the changed behavior and its important failure modes, but do not add tests beyond them.
+- Read the `testing-best-practices` skill before writing tests.
 
 === inertia-laravel/core rules ===
 
@@ -167,10 +243,6 @@ This project has domain-specific skills available in `**/skills/**`. You MUST ac
 - Faker: Use methods such as `$this->faker->word()` or `fake()->randomDigit()`. Follow existing conventions whether to use `$this->faker` or `fake()`.
 - When creating tests, make use of `php artisan make:test [options] {name}` to create a feature test, and pass `--unit` to create a unit test. Most tests should be feature tests.
 
-## Vite Error
-
-- If you receive an "Illuminate\Foundation\ViteException: Unable to locate file in Vite manifest" error, you can run `npm run build` or ask the user to run `npm run dev` or `composer run dev`.
-
 === wayfinder/core rules ===
 
 # Laravel Wayfinder
@@ -188,19 +260,15 @@ Use Wayfinder to generate TypeScript functions for Laravel routes. Import from `
 
 # PHPUnit
 
-- This application uses PHPUnit for testing. All tests must be written as PHPUnit classes. Use `php artisan make:test --phpunit {name}` to create a new test.
-- If you see a test using "Pest", convert it to PHPUnit.
-- Every time a test has been updated, run that singular test.
-- When the tests relating to your feature are passing, ask the user if they would like to also run the entire test suite to make sure everything is still passing.
-- Tests should cover all happy paths, failure paths, and edge cases.
-- You must not remove any tests or test files from the tests directory without approval. These are not temporary or helper files; these are core to the application.
+- This project uses PHPUnit. Create tests with `php artisan make:test --phpunit {name}`.
+- Do not include the test suite directory in `{name}`. Use `SomeFeatureTest`, not `Feature/SomeFeatureTest`.
+- Read the `testing-best-practices` skill for guidance on coverage, naming, structure, dependency isolation, and review.
 
 ## Running Tests
 
-- Run the minimal number of tests, using an appropriate filter, before finalizing.
-- To run all tests: `php artisan test --compact`.
-- To run all tests in a file: `php artisan test --compact tests/Feature/ExampleTest.php`.
-- To filter on a particular test name: `php artisan test --compact --filter=testName` (recommended after making a change to a related file).
+- Run the narrowest set of tests that covers the change. Pass a file path or `--filter=testName` to `php artisan test --compact`.
+- Rerun a test after each change to it.
+- Run `vendor/bin/phpunit` to call the test runner directly. It accepts the same file path and `--filter=testName` arguments.
 
 === inertia-vue/core rules ===
 
