@@ -81,8 +81,10 @@ HELP;
                 $checks[] = $this->result('disk.'.$disk, 'WARN', 'Remote disk access is unverified. Check credentials and provider access separately.');
             }
         }
-        $linked = realpath(public_path('storage')) !== false && realpath(public_path('storage')) === realpath(config('filesystems.disks.public.root', ''));
-        $checks[] = $this->result('storage.public_link', $linked ? 'PASS' : 'WARN', $linked ? 'Public storage link resolves to the configured root.' : 'Public storage link is missing or incorrect. Review it and run php artisan storage:link.');
+        if (config('filesystems.disks.public.driver') === 'local') {
+            $linked = realpath(public_path('storage')) !== false && realpath(public_path('storage')) === realpath(config('filesystems.disks.public.root', ''));
+            $checks[] = $this->result('storage.public_link', $linked ? 'PASS' : 'WARN', $linked ? 'Public storage link resolves to the configured root.' : 'Public storage link is missing or incorrect. Review it and run php artisan storage:link.');
+        }
         $manifest = is_file(public_path('build/manifest.json'));
         $hot = is_file(public_path('hot'));
         $checks[] = $this->result('frontend.assets', $manifest ? ($hot && app()->isProduction() ? 'WARN' : 'PASS') : 'WARN', $manifest ? ($hot && app()->isProduction() ? 'Production has a Vite hot file. Remove stale public/hot after stopping the dev server.' : 'Build manifest exists; asset contents were not validated.') : 'No build manifest. Run npm run build for deployment; a local Vite server is not verified here.');

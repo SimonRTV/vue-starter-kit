@@ -44,9 +44,7 @@ class StreamMediaFile
         return new StreamedResponse(function () use ($disk, $media, $start, $end): void {
             $stream = $disk->readStream($media->path);
             try {
-                if ($start > 0) {
-                    fseek($stream, $start);
-                }
+                $this->skipTo($stream, $start);
                 $remaining = $end - $start + 1;
                 while ($remaining > 0 && ! feof($stream)) {
                     $chunk = fread($stream, min(self::CHUNK_SIZE, $remaining));
@@ -61,6 +59,26 @@ class StreamMediaFile
                 fclose($stream);
             }
         }, $status, $headers);
+    }
+
+    /**
+     * Advance to the first requested byte; object storage streams cannot seek, so their leading bytes are read and dropped.
+     *
+     * @param  resource  $stream
+     */
+    private function skipTo($stream, int $start): void
+    {
+        if ($start === 0 || (stream_get_meta_data($stream)['seekable'] && fseek($stream, $start) === 0)) {
+            return;
+        }
+        $remaining = $start;
+        while ($remaining > 0 && ! feof($stream)) {
+            $skipped = fread($stream, min(self::CHUNK_SIZE, $remaining));
+            if ($skipped === false || $skipped === '') {
+                break;
+            }
+            $remaining -= strlen($skipped);
+        }
     }
 
     /**

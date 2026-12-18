@@ -119,7 +119,7 @@ class MediaLibraryTest extends TestCase
         foreach ([
             UploadedFile::fake()->createWithContent('script.svg', '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'),
             UploadedFile::fake()->createWithContent('script.php', '<?php echo "test";'),
-            UploadedFile::fake()->create('large.pdf', 10241, 'application/pdf'),
+            UploadedFile::fake()->create('large.pdf', config('media.max_upload_kb') + 1, 'application/pdf'),
         ] as $file) {
             $this->post(route('media.store'), ['file' => $file])->assertSessionHasErrors('file');
         }
@@ -218,6 +218,26 @@ class MediaLibraryTest extends TestCase
         $this->assertSame(substr($mp4, 10), $this->get(route('media-files.stream', $video), ['Range' => 'bytes=10-'])->assertStatus(206)->streamedContent());
         $this->get(route('media-files.stream', $video), ['Range' => 'bytes=999-'])->assertStatus(416)->assertHeader('Content-Range', 'bytes */'.strlen($mp4));
         $this->get(route('media-files.download', $video))->assertDownload('clip.mp4');
+    }
+
+    public function test_range_requests_are_served_from_disks_whose_streams_cannot_seek(): void
+    {
+        $this->actingAs($this->operator());
+        $mp4 = "\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom\x00\x00\x00\x08free";
+        $this->postJson(route('media.store'), ['file' => UploadedFile::fake()->createWithContent('clip.mp4', $mp4)->mimeType('video/mp4')])->assertCreated();
+        $video = Media::query()->sole();
+        $disk = Mockery::mock(Storage::disk('media'))->makePartial();
+        $disk->shouldReceive('readStream')->andReturnUsing(function () use ($mp4) {
+            [$reader, $writer] = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+            fwrite($writer, $mp4);
+            fclose($writer);
+
+            return $reader;
+        });
+        Storage::set('media', $disk);
+
+        $this->assertSame('ftyp', $this->get(route('media-files.stream', $video), ['Range' => 'bytes=4-7'])->assertStatus(206)->streamedContent());
+        $this->assertSame(substr($mp4, 10), $this->get(route('media-files.stream', $video), ['Range' => 'bytes=10-'])->assertStatus(206)->streamedContent());
     }
 
     public function test_only_playable_files_can_be_streamed_and_private_streams_stay_protected(): void

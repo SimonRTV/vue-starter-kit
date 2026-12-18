@@ -363,6 +363,43 @@ php artisan optimize
 
 Run `php artisan make:admin` separately when initial administrator provisioning is required because the command is intentionally interactive.
 
+## Laravel Cloud
+
+The kit ships with what [Laravel Cloud](https://cloud.laravel.com) needs: `league/flysystem-aws-s3-v3` for object storage, `resend/resend-php` for the managed Resend mailer, the `/up` health route, and database-backed sessions, cache, and queue. The framework trusts Cloud's proxies and configures logging on its own.
+
+Cloud's filesystem is ephemeral, so uploads must live in object storage. Attach two buckets to the environment and give them these exact disk names; Cloud then replaces the local disks of the same name, with no code or configuration change:
+
+| Disk name | Bucket visibility | Holds                                   |
+| --------- | ----------------- | --------------------------------------- |
+| `public`  | Public            | Application logos, favicons, SEO images |
+| `media`   | Private           | Media library originals and thumbnails  |
+
+Without the `media` module only the `public` bucket is needed. Do not run `storage:link` on Cloud.
+
+Environment settings:
+
+1. Build commands:
+
+    ```bash
+    composer install --no-dev
+    npm ci --audit false
+    npm run build
+    php artisan optimize
+    ```
+
+2. Deploy commands:
+
+    ```bash
+    php artisan migrate --force
+    php artisan permissions:sync --no-interaction
+    ```
+
+3. Attach a database, and set `APP_URL` to the environment's HTTPS domain (passkeys depend on it). Set `STARTER_PRESET` and any `STARTER_*` overrides as custom variables.
+4. Attach Email (Resend). Cloud injects `MAIL_MAILER=resend`, `RESEND_API_KEY`, and the sender address.
+5. Enable a queue worker (or a managed queue) so invitations and password setup emails are sent, and enable the Scheduler for activity and import pruning.
+6. For server-side rendering, enable Inertia SSR on the environment and build with `npm run build:ssr` instead of `npm run build`. Without it, pages render in the browser.
+7. `make:admin` is interactive and refuses to run from Cloud's non-interactive Commands tab. Create the first administrator through Tinker by calling `App\Actions\Users\CreateAdministrator` with a name, email, and password.
+
 ## Project map
 
 | Area                     | Location                              |
